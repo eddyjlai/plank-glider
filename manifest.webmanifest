@@ -1,0 +1,3 @@
+{ "name": "Plank Glider", "short_name": "Glider", "start_url": ".", "display": "standalone", "orientation": "portrait",
+  "background_color": "#35c9d6", "theme_color": "#35c9d6",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

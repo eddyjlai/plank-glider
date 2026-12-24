@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plank Glider</title>
+<meta name="theme-color" content="#35c9d6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Glider">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-screen="home">
+  <canvas id="world" aria-hidden="true"></canvas>
+
+  <main id="home" class="screen">
+    <h1>Plank Glider</h1>
+    <div class="sheet">
+      <div class="row">
+        <div id="players" class="segment" role="group" aria-label="Who is planking"></div>
+        <button id="edit" class="quiet">Edit</button>
+      </div>
+      <div id="levels" role="group" aria-label="Level"></div>
+      <button id="start" class="main">Start plank</button>
+      <div class="row spread">
+        <button id="open-check" class="quiet">Test tracking</button>
+        <button id="touch" class="quiet">Play by touch</button>
+      </div>
+    </div>
+  </main>
+
+  <section id="ready" class="screen" aria-live="polite">
+    <div class="card">
+      <h2 id="ready-title"></h2>
+      <p id="ready-text"></p>
+      <div id="steady"><i></i></div>
+    </div>
+    <button class="quiet stop">Cancel</button>
+  </section>
+
+  <section id="fly" class="screen">
+    <div class="hud">
+      <div><b id="time"></b><span>seconds left</span></div>
+      <div><b id="score"></b><span id="multi"></span></div>
+    </div>
+    <p id="warn" role="status"></p>
+    <button class="quiet stop">Stop</button>
+  </section>
+
+  <section id="result" class="screen">
+    <div class="sheet">
+      <h2 id="result-title"></h2>
+      <p id="held"></p>
+      <dl id="stats"></dl>
+      <button id="swap" class="main"></button>
+      <div class="row spread">
+        <button id="again" class="quiet">Go again</button>
+        <button id="done" class="quiet">Home</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="check" class="screen">
+    <h2>Test tracking</h2>
+    <p id="check-text" role="status"></p>
+    <div id="view"><video id="video" playsinline muted></video><i id="dot"></i></div>
+    <dl id="readings"></dl>
+    <button id="recenter" class="main">Set this as centre</button>
+    <button class="quiet stop">Done</button>
+  </section>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form method="dialog">
+      <h2 id="editor-title">Edit player</h2>
+      <label for="name">Name</label>
+      <input id="name" maxlength="14" autocomplete="off" required>
+      <label for="sensitivity">Steering: <output id="sens-label" for="sensitivity"></output></label>
+      <input id="sensitivity" type="range" min="0.6" max="2" step="0.1">
+      <label class="check"><input id="sound" type="checkbox"> Sound</label>
+      <button class="main" value="save">Save</button>
+      <button class="quiet" value="cancel" formnovalidate>Cancel</button>
+    </form>
+  </dialog>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
