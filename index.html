@@ -20,11 +20,19 @@
   <main id="home" class="screen">
     <h1>Plank Glider</h1>
     <div class="sheet">
-      <div class="row">
-        <div id="players" class="segment" role="group" aria-label="Who is planking"></div>
+      <div class="row spread">
+        <p class="who">Playing as <b id="who"></b></p>
         <button id="edit" class="quiet">Edit</button>
+        <button id="open-board" class="quiet">Leaderboard</button>
       </div>
-      <div id="levels" role="group" aria-label="Level"></div>
+      <div id="levels" role="group" aria-label="Mode"></div>
+      <div id="options">
+        <div id="difficulty" class="segment" role="group" aria-label="Difficulty"></div>
+        <div id="length-row">
+          <label for="length">Length: <output id="length-label" for="length"></output></label>
+          <input id="length" type="range" step="5">
+        </div>
+      </div>
       <button id="start" class="main">Start plank</button>
       <div class="row spread">
         <button id="open-check" class="quiet">Test tracking</button>
@@ -44,7 +52,7 @@
 
   <section id="fly" class="screen">
     <div class="hud">
-      <div><b id="time"></b><span>seconds left</span></div>
+      <div><b id="time"></b><span id="time-label"></span></div>
       <div><b id="score"></b><span id="multi"></span></div>
     </div>
     <p id="warn" role="status"></p>
@@ -56,12 +64,20 @@
       <h2 id="result-title"></h2>
       <p id="held"></p>
       <dl id="stats"></dl>
-      <button id="swap" class="main"></button>
+      <button id="again" class="main">Go again</button>
       <div class="row spread">
-        <button id="again" class="quiet">Go again</button>
+        <button id="see-board" class="quiet">Leaderboard</button>
         <button id="done" class="quiet">Home</button>
       </div>
     </div>
+  </section>
+
+  <section id="board" class="screen">
+    <h2>Leaderboard</h2>
+    <div id="tabs" class="segment" role="group" aria-label="Mode"></div>
+    <ol id="ranks"></ol>
+    <p id="no-ranks">No planks here yet. Finish one to take first place.</p>
+    <button class="quiet stop">Done</button>
   </section>
 
   <section id="check" class="screen">
@@ -75,7 +91,7 @@
 
   <dialog id="editor" aria-labelledby="editor-title">
     <form method="dialog">
-      <h2 id="editor-title">Edit player</h2>
+      <h2 id="editor-title">Your settings</h2>
       <label for="name">Name</label>
       <input id="name" maxlength="14" autocomplete="off" required>
       <label for="sensitivity">Steering: <output id="sens-label" for="sensitivity"></output></label>

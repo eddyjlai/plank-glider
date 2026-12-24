@@ -24,6 +24,15 @@ export function newGame(level) {
 export const multiplier = (g) => Math.min(MAX_MULTIPLIER, 1 + Math.floor(g.streak / 10));
 export const gliderDistance = (g) => g.distance + g.y * FORWARD;
 
+// Ends the plank and adds 5 points a second for the hold: a timed plank earns it by
+// finishing, an endless one for however long it lasted.
+export function end(g, reason) {
+  if (g.done) return;
+  g.done = reason;
+  if (reason === 'finished') g.score += g.level.seconds * 5;
+  else if (g.level.seconds === Infinity) g.score += Math.floor(g.time) * 5;
+}
+
 // control is { x, y, closeness }, or null when the face can't be seen.
 // Returns what happened this step: 'coin', 'bump', 'levelup', 'low', 'finished', 'dropped'.
 export function step(g, dt, control) {
@@ -33,7 +42,7 @@ export function step(g, dt, control) {
   if (!control) {
     // The clock and the course wait, so a tracking glitch costs nothing.
     g.lostFor += dt;
-    if (g.lostFor >= LOST_LIMIT) { g.done = 'dropped'; events.push('dropped'); }
+    if (g.lostFor >= LOST_LIMIT) { end(g, 'dropped'); events.push('dropped'); }
     return events;
   }
   g.lostFor = 0;
@@ -42,7 +51,7 @@ export function step(g, dt, control) {
   g.low = control.closeness > (wasLow ? LOW_AT - 0.08 : LOW_AT);
   g.lowFor = g.low ? g.lowFor + dt : 0;
   if (g.low && !wasLow) events.push('low');
-  if (g.lowFor >= LOW_LIMIT) { g.done = 'dropped'; events.push('dropped'); return events; }
+  if (g.lowFor >= LOW_LIMIT) { end(g, 'dropped'); events.push('dropped'); return events; }
 
   g.time += dt;
   const before = gliderDistance(g);
@@ -85,8 +94,7 @@ export function step(g, dt, control) {
 
   if (g.time >= g.level.seconds) {
     g.time = g.level.seconds;
-    g.done = 'finished';
-    g.score += g.level.seconds * 5; // for holding the whole plank
+    end(g, 'finished');
     events.push('finished');
   }
   return events;

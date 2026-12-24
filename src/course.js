@@ -14,6 +14,20 @@ export const LEVELS = [
     colors: { water: '#5cc4e8', shallow: '#b5ecfa', beach: '#d3e4fb', land: '#ffffff', tree: '#a9c3ea', rock: '#6f7fc4' } },
 ];
 
+// Custom and endless planks reuse the three landscapes as difficulties.
+export const DIFFICULTIES = { easy: LEVELS[0], medium: LEVELS[1], hard: LEVELS[2] };
+export const CUSTOM_MIN = 15;
+export const CUSTOM_MAX = 300;
+
+export const customLevel = (seconds, difficulty) => ({
+  ...DIFFICULTIES[difficulty], id: 'custom', name: 'Custom', difficulty,
+  seconds: Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, Math.round(seconds))),
+});
+
+export const endlessLevel = (difficulty) => ({
+  ...DIFFICULTIES[difficulty], id: 'endless', name: 'Endless', difficulty, seconds: Infinity,
+});
+
 export const hash = (n) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);

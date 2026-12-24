@@ -1,5 +1,5 @@
-import { LEVELS, center } from './course.js';
-import { newGame, step, multiplier, gliderDistance } from './game.js';
+import { LEVELS, center, customLevel, endlessLevel, CUSTOM_MIN, CUSTOM_MAX } from './course.js';
+import { newGame, step, end, multiplier, gliderDistance } from './game.js';
 import { toBody, Calibrator, Steering, clamp } from './steering.js';
 import { Tracker } from './tracker.js';
 import { draw } from './draw.js';
@@ -21,38 +21,91 @@ let calibrator = null;
 let steering = null;
 let control = null;     // latest controls
 let seenAt = -9;        // when the face was last seen, in seconds
+let faceInView = false; // whether the latest camera picture had a face
 let countdown = 0;      // seconds until take-off, 0 when not counting
 let touch = { x: 0, y: 0 };
 let wakeLock = null;
 
-const player = () => data.players[data.current];
-const other = () => data.players[1 - data.current];
 const seconds = () => performance.now() / 1000;
 const show = (screen) => { app.dataset.screen = screen; };
 const screen = () => app.dataset.screen;
 
+const clock = (s) => (s < 60 ? String(s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+const words = (s) => {
+  const [m, r] = [Math.floor(s / 60), s % 60];
+  if (!m) return `${r} ${r === 1 ? 'second' : 'seconds'}`;
+  return `${m} min${r ? ` ${r} sec` : ''}`;
+};
+const DIFFICULTY_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
 // ---- Home ----
 
-function drawHome() {
-  $('players').replaceChildren(...data.players.map((p, i) => {
+const modes = () => [...LEVELS, customLevel(data.custom.seconds, data.custom.difficulty), endlessLevel(data.endless.difficulty)];
+
+function pick(id) {
+  level = modes().find((m) => m.id === id);
+  game = newGame(level);
+  drawHome();
+}
+
+function buttons(parent, items, current, onPick) {
+  parent.replaceChildren(...items.map(([id, label]) => {
     const b = document.createElement('button');
-    b.textContent = p.name;
-    b.ariaPressed = String(i === data.current);
-    b.onclick = () => { data.current = i; save(data); drawHome(); };
+    b.textContent = label;
+    b.ariaPressed = String(id === current);
+    b.onclick = () => onPick(id);
     return b;
   }));
-  $('levels').replaceChildren(...LEVELS.map((l) => {
+}
+
+function drawHome() {
+  $('who').textContent = data.name;
+  $('levels').replaceChildren(...modes().map((l) => {
     const b = document.createElement('button');
     const add = (tag, text) => { const e = b.appendChild(document.createElement(tag)); e.textContent = text; return e; };
     add('i', '').style.background = `linear-gradient(105deg, ${l.colors.land} 32%, ${l.colors.beach} 32% 40%, ${l.colors.water} 40%)`;
-    add('b', `${l.name}, ${l.seconds} seconds`);
-    add('small', l.note);
-    const best = player().best[l.id];
-    add('span', best ? `Best ${best.score}` : '');
-    b.ariaPressed = String(l === level);
-    b.onclick = () => { level = l; game = newGame(level); drawHome(); };
+    add('b', l.name);
+    add('small', { custom: 'You choose', endless: 'Until you drop' }[l.id] ?? `${l.seconds} seconds`);
+    b.ariaPressed = String(l.id === level.id);
+    b.onclick = () => pick(l.id);
     return b;
   }));
+  const settings = data[level.id]; // only custom and endless have any
+  $('options').hidden = !settings;
+  $('length-row').hidden = level.id !== 'custom';
+  if (settings) {
+    buttons($('difficulty'), Object.entries(DIFFICULTY_NAMES), settings.difficulty, (difficulty) => {
+      settings.difficulty = difficulty;
+      save(data);
+      pick(level.id);
+    });
+  }
+  $('length').value = data.custom.seconds;
+  $('length-label').textContent = words(data.custom.seconds);
+}
+
+// ---- Leaderboard ----
+
+function openBoard(id = level.id) {
+  release();
+  buttons($('tabs'), modes().map((m) => [m.id, m.name]), id, openBoard);
+  const ranks = data.boards[id] ?? [];
+  $('no-ranks').hidden = ranks.length > 0;
+  $('ranks').replaceChildren(...ranks.map((e, i) => {
+    const row = document.createElement('li');
+    const add = (parent, tag, text = '') => { const el = parent.appendChild(document.createElement(tag)); el.textContent = text; return el; };
+    add(row, 'i', i + 1);
+    const who = add(row, 'div');
+    add(who, 'b', e.name);
+    add(who, 'small', [
+      `Held ${words(e.seconds)}`,
+      DIFFICULTY_NAMES[e.difficulty],
+      e.at && new Date(e.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    ].filter(Boolean).join(', '));
+    add(row, 'strong', e.score);
+    return row;
+  }));
+  show('board');
 }
 
 function goHome() {
@@ -103,6 +156,7 @@ async function begin(useTouch) {
   } catch (e) { say('Can’t start', e.message); return; }
   calibrator = new Calibrator();
   tracker.onReading = (face, t) => {
+    faceInView = !!face;
     if (!face) {
       if (calibrator && t - seenAt > 0.5) say('Get into plank', 'Lay the phone flat under your face, with its top edge pointing away from your feet.');
       return;
@@ -113,7 +167,7 @@ async function begin(useTouch) {
       const { progress, neutral } = calibrator.add(body);
       say('Hold still', 'Finding your centre', progress);
       if (!neutral) return;
-      steering = new Steering(neutral, player().sensitivity);
+      steering = new Steering(neutral, data.sensitivity);
       calibrator = null;
       countdown = 3.99;
     }
@@ -124,14 +178,13 @@ async function begin(useTouch) {
 // ---- Flying ----
 
 function finish() {
-  const isBest = !byTouch && record(player(), game); // touch practice isn't a plank
+  const place = byTouch ? 0 : record(data, game); // touch practice isn't a plank
   save(data);
   const held = Math.floor(game.time);
   release();
-  $('result-title').textContent = game.done === 'finished' ? `${level.name} complete` : 'Plank over';
-  $('held').textContent = byTouch ? 'Touch practice. This score isn’t saved.' : `${player().name} held for ${held} ${held === 1 ? 'second' : 'seconds'}.${isBest ? ' That’s a new best score.' : ''}`;
+  $('result-title').textContent = game.done === 'finished' ? `${level.name} complete` : level.id === 'endless' ? `You held ${words(held)}` : 'Plank over';
+  $('held').textContent = byTouch ? 'Touch practice. This score isn’t saved.' : `${data.name} held for ${words(held)}.${place ? ` That’s number ${place} on the leaderboard.` : ''}`;
   fill($('stats'), { Score: game.score, Coins: game.coins, 'Best streak': game.bestStreak });
-  $('swap').textContent = `${other().name}’s turn`;
   show('result');
 }
 
@@ -144,25 +197,32 @@ function fill(list, values) {
 }
 
 function fly(dt) {
-  const visible = byTouch || seconds() - seenAt < 0.35;
+  // Ride out a blink in tracking, and wait longer when it's only the next picture that's late.
+  const visible = byTouch || seconds() - seenAt < (faceInView ? 1.5 : 0.35);
   if (byTouch) {
     const ease = Math.min(1, dt * 9);
     control = { x: control.x + (touch.x - control.x) * ease, y: control.y + (touch.y - control.y) * ease, closeness: 1 };
   }
-  const left = Math.ceil(game.level.seconds - game.time);
+  const endless = game.level.seconds === Infinity;
+  const shown = () => (endless ? Math.floor(game.time) : Math.ceil(game.level.seconds - game.time));
+  const left = shown();
   const wasLost = game.lostFor > 0.4;
-  for (const event of step(game, dt, visible ? control : null)) {
-    play(event, game.streak);
-    if (event === 'bump') navigator.vibrate?.(60);
+  // Small steps keep the clock true to the real plank even when a phone draws slowly.
+  for (let rest = dt; rest > 0 && !game.done; rest -= 0.05) {
+    for (const event of step(game, Math.min(0.05, rest), visible ? control : null)) {
+      play(event, game.streak);
+      if (event === 'bump') navigator.vibrate?.(60);
+    }
   }
   if (!wasLost && game.lostFor > 0.4) play('lost');
-  const now = Math.ceil(game.level.seconds - game.time);
+  const now = shown();
   if (now !== left && now > 0) {
-    if (now <= 5) play('tick');
+    if (!endless && now <= 5) play('tick');
     else if (now % 15 === 0) play('mark');
   }
   const set = (id, text) => { if ($(id).textContent !== String(text)) $(id).textContent = text; };
-  set('time', now);
+  set('time', clock(now));
+  set('time-label', `${now < 60 ? 'seconds ' : ''}${endless ? 'held' : 'left'}`);
   set('score', game.score);
   set('multi', `${multiplier(game)}x coins`);
   set('warn', game.lostFor > 0.4 ? 'Can’t see your face' : game.low ? 'Lift back up' : '');
@@ -192,7 +252,7 @@ async function openCheck() {
       const body = toBody(face);
       if (calibrator) {
         const { neutral } = calibrator.add(body);
-        if (neutral) { steering = new Steering(neutral, player().sensitivity); calibrator = null; }
+        if (neutral) { steering = new Steering(neutral, data.sensitivity); calibrator = null; }
       }
       if (steering) c = steering.update(body);
     }
@@ -229,7 +289,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let last = seconds();
 function frame() {
   const now = seconds();
-  const dt = Math.min(0.05, now - last);
+  const dt = Math.min(0.5, now - last); // real time, unless the page was frozen
   last = now;
   if (screen() === 'ready' && countdown > 0) {
     const before = Math.floor(countdown);
@@ -262,9 +322,16 @@ $('open-check').onclick = openCheck;
 $('recenter').onclick = () => { if (tracker.running) { steering = null; calibrator = new Calibrator(); } };
 $('again').onclick = () => begin(byTouch);
 $('done').onclick = goHome;
-$('swap').onclick = () => { data.current = 1 - data.current; save(data); goHome(); };
+$('open-board').onclick = $('see-board').onclick = () => openBoard();
+$('length').min = CUSTOM_MIN;
+$('length').max = CUSTOM_MAX;
+$('length').oninput = () => {
+  data.custom.seconds = Number($('length').value);
+  save(data);
+  pick('custom');
+};
 const stop = () => {
-  if (screen() === 'fly') { game.done = 'stopped'; finish(); } else goHome();
+  if (screen() === 'fly') { end(game, 'stopped'); finish(); } else goHome();
 };
 document.querySelectorAll('.stop').forEach((b) => { b.onclick = stop; });
 document.addEventListener('visibilitychange', () => {
@@ -274,8 +341,8 @@ document.addEventListener('visibilitychange', () => {
 const showSens = () => { $('sens-label').textContent = `${Number($('sensitivity').value).toFixed(1)}x (higher needs less movement)`; };
 $('sensitivity').oninput = showSens;
 $('edit').onclick = () => {
-  $('name').value = player().name;
-  $('sensitivity').value = player().sensitivity;
+  $('name').value = data.name;
+  $('sensitivity').value = data.sensitivity;
   $('sound').checked = data.sound;
   showSens();
   $('editor').returnValue = '';
@@ -283,8 +350,8 @@ $('edit').onclick = () => {
 };
 $('editor').onclose = () => {
   if ($('editor').returnValue !== 'save') return;
-  player().name = $('name').value.trim() || player().name;
-  player().sensitivity = Number($('sensitivity').value);
+  data.name = $('name').value.trim() || data.name;
+  data.sensitivity = Number($('sensitivity').value);
   data.sound = sound.on = $('sound').checked;
   save(data);
   drawHome();

@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toBody, Calibrator, Steering } from '../src/steering.js';
-import { LEVELS, center, halfWidth, coinsBetween, rocksBetween } from '../src/course.js';
-import { newGame, step, gliderDistance, GLIDER_R } from '../src/game.js';
+import { LEVELS, customLevel, endlessLevel, center, halfWidth, coinsBetween, rocksBetween } from '../src/course.js';
+import { newGame, step, end, gliderDistance, GLIDER_R } from '../src/game.js';
 import { load, save, record } from '../src/store.js';
 
 const DT = 1 / 60;
 const rest = { x: 0, y: 0, closeness: 1 };
+
+// Steers like a player moving at a gentle speed.
+function autopilot(g, x) {
+  const { level } = g;
+  const ahead = gliderDistance(g) + 0.3;
+  const rock = rocksBetween(level, ahead - 0.6, ahead + 1.1)[0];
+  const goal = (center(level, ahead) - (rock ? rock.side * halfWidth(level, ahead) * 0.4 : 0)) / 0.88;
+  return x + Math.max(-1.1 * DT, Math.min(1.1 * DT, goal - x));
+}
 
 function settle(face) {
   const cal = new Calibrator();
@@ -54,10 +63,7 @@ for (const level of LEVELS) {
     const g = newGame(level);
     let x = 0;
     while (!g.done) {
-      const ahead = gliderDistance(g) + 0.3;
-      const rock = rocksBetween(level, ahead - 0.6, ahead + 1.1)[0];
-      const goal = (center(level, ahead) - (rock ? rock.side * halfWidth(level, ahead) * 0.4 : 0)) / 0.88;
-      x += Math.max(-1.1 * DT, Math.min(1.1 * DT, goal - x));
+      x = autopilot(g, x);
       step(g, DT, { ...rest, x });
     }
     assert.equal(g.done, 'finished');
@@ -96,18 +102,62 @@ test('flying into the bank breaks the streak', () => {
   assert.equal(g.streak, 0);
 });
 
-test('results are kept per player, and bad saved data starts fresh', () => {
-  const box = new Map();
-  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+const memory = (entries = {}) => {
+  const box = new Map(Object.entries(entries));
+  return { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+};
+
+test('custom planks last the chosen time, within limits', () => {
+  const g = newGame(customLevel(20, 'hard'));
+  while (!g.done) step(g, DT, rest);
+  assert.deepEqual([g.done, g.time, g.level.speed], ['finished', 20, LEVELS[2].speed]);
+  assert.deepEqual([customLevel(1, 'easy').seconds, customLevel(9999, 'easy').seconds], [15, 300]);
+});
+
+for (const difficulty of ['easy', 'medium', 'hard']) {
+  test(`endless ${difficulty}: runs until the player drops, and stays flyable`, () => {
+    const g = newGame(endlessLevel(difficulty));
+    let x = 0;
+    for (let i = 0; i < 60 * 600; i++) {
+      x = autopilot(g, x);
+      step(g, DT, { ...rest, x });
+    }
+    assert.deepEqual([g.done, g.bumps], [null, 0]);
+    const { score, time } = g;
+    while (!g.done) step(g, DT, null);
+    assert.deepEqual([g.done, g.score], ['dropped', score + Math.floor(time) * 5]);
+    end(g, 'stopped');
+    assert.equal(g.done, 'dropped');
+  });
+}
+
+test('the leaderboard ranks by score, keeps ten and remembers names', () => {
+  const storage = memory();
   const data = load(storage);
-  const game = { level: LEVELS[0], time: 30, score: 200 };
-  assert.equal(record(data.players[0], game), true);
-  assert.equal(record(data.players[0], { ...game, time: 40, score: 100 }), false);
-  assert.equal(record(data.players[1], { ...game, level: LEVELS[1], score: 0 }), false);
-  data.players[1].best = {};
+  const run = (score, level = LEVELS[0]) => record(data, { level, time: 30, score }, 1);
+  data.name = 'Ann';
+  assert.equal(run(200), 1);
+  data.name = 'Bo';
+  assert.equal(run(300), 1);
+  assert.equal(run(200), 3); // a tie goes below the earlier score
+  assert.equal(run(0), 0);
+  assert.equal(run(50, endlessLevel('hard')), 1);
   save(data, storage);
-  assert.deepEqual(load(storage).players[0].best.lagoon, { score: 200, seconds: 40 });
-  assert.deepEqual(load(storage).players[1].best, {});
-  box.set('plank-glider-1', '{oops');
-  assert.equal(load(storage).players[0].planks, 0);
+  const { boards } = load(storage);
+  assert.deepEqual(boards.lagoon.map((e) => e.name), ['Bo', 'Ann', 'Bo']);
+  assert.equal(boards.endless[0].difficulty, 'hard');
+  for (let i = 0; i < 9; i++) run(1000);
+  assert.equal(data.boards.lagoon.length, 10);
+  assert.equal(run(10), 0);
+});
+
+test('two-player saves carry over, and bad saved data starts fresh', () => {
+  const old = { current: 1, sound: false, players: [
+    { name: 'Ann', sensitivity: 1, best: { lagoon: { score: 90, seconds: 45 } } },
+    { name: 'Bo', sensitivity: 1.5, best: { lagoon: { score: 120, seconds: 45 }, fjord: { score: 0, seconds: 9 } } },
+  ] };
+  const data = load(memory({ 'plank-glider-1': JSON.stringify(old) }));
+  assert.deepEqual([data.name, data.sensitivity, data.sound], ['Bo', 1.5, false]);
+  assert.deepEqual(data.boards, { lagoon: [{ name: 'Bo', score: 120, seconds: 45 }, { name: 'Ann', score: 90, seconds: 45 }] });
+  assert.equal(load(memory({ 'plank-glider-2': '{oops' })).name, 'Player');
 });
