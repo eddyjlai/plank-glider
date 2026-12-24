@@ -101,6 +101,17 @@
       <button class="quiet" value="cancel" formnovalidate>Cancel</button>
     </form>
   </dialog>
+
+  <dialog id="renamer" aria-labelledby="renamer-title">
+    <form method="dialog">
+      <h2 id="renamer-title">Edit name</h2>
+      <label for="rank-name">Name on this score</label>
+      <input id="rank-name" maxlength="14" autocomplete="off" required>
+      <label id="rename-all-row" class="check"><input id="rename-all" type="checkbox"> <span id="rename-all-text"></span></label>
+      <button class="main" value="save">Save</button>
+      <button class="quiet" value="cancel" formnovalidate>Cancel</button>
+    </form>
+  </dialog>
 </div>
 <script type="module" src="src/main.js"></script>
 </body>

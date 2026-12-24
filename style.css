@@ -48,11 +48,12 @@ button { min-height: 44px; border: 0; border-radius: 14px; background: none; cur
 #board .segment { flex: none; }
 #tabs button { font-size: 14px; padding: 0 2px; }
 #ranks { margin: 0; padding: 0; list-style: none; }
-#ranks li { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#ranks li { display: grid; grid-template-columns: 32px 1fr auto auto; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 #ranks i { font-style: normal; font-size: 20px; font-weight: 800; color: var(--soft); }
 #ranks li:first-child i { color: var(--red); }
 #ranks b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
-#ranks small { font-size: 14px; color: var(--soft); }
+#ranks .quiet { margin-right: -12px; }
+#ranks small { display: block; line-height: 1.35; font-size: 14px; color: var(--soft); }
 #ranks strong { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Large type: it is read from a forearm's length above the floor */
@@ -95,7 +96,8 @@ dialog::backdrop { background: rgb(7 54 74 / .6); }
 dialog form { display: grid; gap: 10px; }
 dialog label { font-weight: 700; }
 dialog input:not([type=checkbox]) { width: 100%; min-height: 48px; accent-color: var(--red); }
-#name { padding: 0 14px; border: 2px solid var(--line); border-radius: 12px; }
+#name, #rank-name { padding: 0 14px; border: 2px solid var(--line); border-radius: 12px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check[hidden] { display: none; }
 .check input { width: 24px; height: 24px; accent-color: var(--red); }
 @media (max-height: 640px) { h1 { font-size: 38px; padding-top: 14px; } .sheet { gap: 8px; } }

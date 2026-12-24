@@ -54,3 +54,14 @@ export function record(data, game, at = Date.now()) {
   if (game.level.difficulty) entry.difficulty = game.level.difficulty;
   return add(data, game.level.id, entry);
 }
+
+const entriesNamed = (data, name) => Object.values(data.boards).flat().filter((e) => e.name === name);
+export const countNamed = (data, name) => entriesNamed(data, name).length;
+
+// Renames one leaderboard entry, or every entry that shares its name on all boards.
+// A blank name changes nothing.
+export function rename(data, entry, name, everywhere = false) {
+  const wanted = name.trim();
+  if (!wanted) return;
+  for (const e of everywhere ? entriesNamed(data, entry.name) : [entry]) e.name = wanted;
+}

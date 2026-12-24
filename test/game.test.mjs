@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { toBody, Calibrator, Steering } from '../src/steering.js';
 import { LEVELS, customLevel, endlessLevel, center, halfWidth, coinsBetween, rocksBetween } from '../src/course.js';
 import { newGame, step, end, gliderDistance, GLIDER_R } from '../src/game.js';
-import { load, save, record } from '../src/store.js';
+import { load, save, record, rename, countNamed } from '../src/store.js';
 
 const DT = 1 / 60;
 const rest = { x: 0, y: 0, closeness: 1 };
@@ -149,6 +149,19 @@ test('the leaderboard ranks by score, keeps ten and remembers names', () => {
   for (let i = 0; i < 9; i++) run(1000);
   assert.equal(data.boards.lagoon.length, 10);
   assert.equal(run(10), 0);
+});
+
+test('names can be changed on one score or on every score that shares them', () => {
+  const data = load(memory());
+  const run = (name, level) => { data.name = name; record(data, { level, time: 30, score: 100 }, 1); };
+  run('Player', LEVELS[0]); run('Player', LEVELS[0]); run('Player', LEVELS[1]); run('Bo', LEVELS[1]);
+  const names = () => [data.boards.lagoon, data.boards.fjord].map((b) => b.map((e) => e.name).join());
+  rename(data, data.boards.lagoon[0], ' Ann ');
+  assert.deepEqual(names(), ['Ann,Player', 'Player,Bo']);
+  rename(data, data.boards.lagoon[1], '   ', true);
+  assert.equal(countNamed(data, 'Player'), 2);
+  rename(data, data.boards.lagoon[1], 'Cy', true);
+  assert.deepEqual(names(), ['Ann,Cy', 'Cy,Bo']);
 });
 
 test('two-player saves carry over, and bad saved data starts fresh', () => {

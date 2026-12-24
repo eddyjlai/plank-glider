@@ -4,7 +4,7 @@ import { toBody, Calibrator, Steering, clamp } from './steering.js';
 import { Tracker } from './tracker.js';
 import { draw } from './draw.js';
 import { play, unlock, sound } from './sound.js';
-import { load, save, record } from './store.js';
+import { load, save, record, rename, countNamed } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -86,6 +86,25 @@ function drawHome() {
 
 // ---- Leaderboard ----
 
+// Such as "Dec 23, 9:41 PM", with the year once it's not this year.
+const when = (at) => new Date(at).toLocaleString(undefined, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+});
+
+let renaming = null; // the entry being renamed, and the board it is on
+
+function openRename(entry, id) {
+  renaming = { entry, id };
+  const same = countNamed(data, entry.name);
+  $('rank-name').value = entry.name;
+  $('rename-all').checked = false;
+  $('rename-all-row').hidden = same < 2;
+  $('rename-all-text').textContent = `Change all ${same} scores by ${entry.name}`;
+  $('renamer').returnValue = '';
+  $('renamer').showModal();
+}
+
 function openBoard(id = level.id) {
   release();
   buttons($('tabs'), modes().map((m) => [m.id, m.name]), id, openBoard);
@@ -97,12 +116,13 @@ function openBoard(id = level.id) {
     add(row, 'i', i + 1);
     const who = add(row, 'div');
     add(who, 'b', e.name);
-    add(who, 'small', [
-      `Held ${words(e.seconds)}`,
-      DIFFICULTY_NAMES[e.difficulty],
-      e.at && new Date(e.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-    ].filter(Boolean).join(', '));
+    add(who, 'small', [`Held ${words(e.seconds)}`, DIFFICULTY_NAMES[e.difficulty]].filter(Boolean).join(', '));
+    if (e.at) add(who, 'small', when(e.at)); // scores from the two-player version have no time
     add(row, 'strong', e.score);
+    const edit = add(row, 'button', 'Edit');
+    edit.className = 'quiet';
+    edit.ariaLabel = `Edit name for ${e.name}, number ${i + 1}`;
+    edit.onclick = () => openRename(e, id);
     return row;
   }));
   show('board');
@@ -355,6 +375,13 @@ $('editor').onclose = () => {
   data.sound = sound.on = $('sound').checked;
   save(data);
   drawHome();
+};
+
+$('renamer').onclose = () => {
+  if ($('renamer').returnValue !== 'save') return;
+  rename(data, renaming.entry, $('rank-name').value, $('rename-all').checked);
+  save(data);
+  openBoard(renaming.id);
 };
 
 const point = (e) => {
