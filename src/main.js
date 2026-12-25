@@ -4,7 +4,9 @@ import { toBody, Calibrator, Steering, clamp } from './steering.js';
 import { Tracker } from './tracker.js';
 import { draw } from './draw.js';
 import { play, unlock, sound } from './sound.js';
-import { load, save, record, rename, countNamed } from './store.js';
+import { load, save, record, rename, countAlike, viewBoard, joinGroup, leaveGroup, newCode, readCode, showCode } from './store.js';
+import { connect, sync } from './cloud.js';
+import { PROJECT_ID, HOST } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -92,11 +94,41 @@ const when = (at) => new Date(at).toLocaleString(undefined, {
   ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
 });
 
+const cloud = PROJECT_ID ? connect(PROJECT_ID, { host: HOST }) : null;
+let shownBoard = null;  // the board on screen
+let syncing = null;     // the sync under way
+let syncAgain = false;
+let synced = true;      // whether the last one worked
+
+// One at a time; asking during a sync runs another straight after.
+function syncNow() {
+  if (!cloud || !data.group) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = sync(data, cloud).then((ok) => { synced = ok; }).finally(() => {
+    syncing = null;
+    save(data);
+    if (syncAgain) { syncAgain = false; syncNow(); }
+    if (screen() === 'board') drawBoard();
+  });
+  if (screen() === 'board') drawSharing();
+}
+
+function drawSharing() {
+  $('sharing').hidden = !cloud;
+  $('open-group').textContent = data.group ? 'Group' : 'Share';
+  const waiting = data.group?.pending.length;
+  $('share-text').textContent = !data.group ? 'Only on this phone'
+    : syncing ? 'Shared with your group. Updating.'
+    : synced ? 'Shared with your group'
+    : waiting ? `Can’t reach the group. ${waiting} ${waiting === 1 ? 'change' : 'changes'} waiting to upload.`
+    : 'Can’t reach the group. Showing the last scores.';
+}
+
 let renaming = null; // the entry being renamed, and the board it is on
 
 function openRename(entry, id) {
   renaming = { entry, id };
-  const same = countNamed(data, entry.name);
+  const same = countAlike(data, entry);
   $('rank-name').value = entry.name;
   $('rename-all').checked = false;
   $('rename-all-row').hidden = same < 2;
@@ -107,8 +139,17 @@ function openRename(entry, id) {
 
 function openBoard(id = level.id) {
   release();
-  buttons($('tabs'), modes().map((m) => [m.id, m.name]), id, openBoard);
-  const ranks = data.boards[id] ?? [];
+  shownBoard = id;
+  show('board');
+  syncNow();
+  drawBoard();
+}
+
+function drawBoard() {
+  const id = shownBoard;
+  buttons($('tabs'), modes().map((m) => [m.id, m.name]), id, (next) => { shownBoard = next; drawBoard(); });
+  drawSharing();
+  const ranks = viewBoard(data, id);
   $('no-ranks').hidden = ranks.length > 0;
   $('ranks').replaceChildren(...ranks.map((e, i) => {
     const row = document.createElement('li');
@@ -125,7 +166,6 @@ function openBoard(id = level.id) {
     edit.onclick = () => openRename(e, id);
     return row;
   }));
-  show('board');
 }
 
 function goHome() {
@@ -200,6 +240,7 @@ async function begin(useTouch) {
 function finish() {
   const place = byTouch ? 0 : record(data, game); // touch practice isn't a plank
   save(data);
+  if (!byTouch) syncNow();
   const held = Math.floor(game.time);
   release();
   $('result-title').textContent = game.done === 'finished' ? `${level.name} complete` : level.id === 'endless' ? `You held ${words(held)}` : 'Plank over';
@@ -380,10 +421,68 @@ $('editor').onclose = () => {
 
 $('renamer').onclose = () => {
   if ($('renamer').returnValue !== 'save') return;
-  rename(data, renaming.entry, $('rank-name').value, $('rename-all').checked);
+  rename(data, renaming.id, renaming.entry, $('rank-name').value, $('rename-all').checked);
   save(data);
-  openBoard(renaming.id);
+  syncNow();
+  drawBoard();
 };
+
+function drawGroup(error = '') {
+  $('no-group').hidden = !!data.group;
+  $('in-group').hidden = !data.group;
+  $('grouper-title').textContent = data.group ? 'Your group' : 'Share leaderboard';
+  $('group-code').textContent = data.group ? showCode(data.group.code) : '';
+  $('send-code').textContent = navigator.share ? 'Send code' : 'Copy code';
+  $('group-error').textContent = error;
+}
+// Runs a step that needs the internet, with the buttons off until it's done.
+async function groupStep(work) {
+  const parts = [$('start-group'), $('join-group')];
+  parts.forEach((b) => { b.disabled = true; });
+  let error = '';
+  try { error = (await work()) ?? ''; }
+  catch (e) { error = e.status ? 'The leaderboard service refused that. Try again later.' : 'Couldn’t connect. Check the internet, then try again.'; }
+  parts.forEach((b) => { b.disabled = false; });
+  drawGroup(error);
+}
+function enterGroup(code) {
+  joinGroup(data, code);
+  save(data);
+  syncNow();
+  drawBoard();
+}
+$('open-group').onclick = () => { $('code').value = ''; drawGroup(); $('grouper').showModal(); };
+$('close-group').onclick = () => $('grouper').close();
+$('start-group').onclick = () => groupStep(async () => {
+  const code = newCode();
+  await cloud.createGroup(code);
+  enterGroup(code);
+});
+$('join-form').onsubmit = (e) => {
+  e.preventDefault();
+  if (data.group) return;
+  groupStep(async () => {
+    const code = readCode($('code').value);
+    if (!code) return 'That isn’t a full code. It has 10 letters and numbers.';
+    if (!(await cloud.hasGroup(code))) return 'No group has that code. Check it and try again.';
+    enterGroup(code);
+  });
+};
+$('send-code').onclick = async () => {
+  const code = showCode(data.group.code);
+  try {
+    if (navigator.share) await navigator.share({ text: `Plank Glider group code: ${code}` });
+    else { await navigator.clipboard.writeText(code); $('send-code').textContent = 'Copied'; }
+  } catch { /* closed the share sheet; the code is on screen to copy */ }
+};
+$('leave-group').onclick = () => {
+  if (!confirm(`Leave this group? You’ll need the code ${showCode(data.group.code)} to come back. Scores you’ve shared stay in the group.`)) return;
+  leaveGroup(data);
+  save(data);
+  drawGroup();
+  drawBoard();
+};
+addEventListener('online', syncNow);
 
 const point = (e) => {
   const box = canvas.getBoundingClientRect();
@@ -402,4 +501,5 @@ addEventListener('keydown', (e) => {
 });
 
 drawHome();
+syncNow();
 requestAnimationFrame(frame);

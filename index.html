@@ -75,6 +75,10 @@
   <section id="board" class="screen">
     <h2>Leaderboard</h2>
     <div id="tabs" class="segment" role="group" aria-label="Mode"></div>
+    <div id="sharing" class="row">
+      <p id="share-text" role="status"></p>
+      <button id="open-group" class="quiet"></button>
+    </div>
     <ol id="ranks"></ol>
     <p id="no-ranks">No planks here yet. Finish one to take first place.</p>
     <button class="quiet stop">Done</button>
@@ -99,6 +103,27 @@
       <label class="check"><input id="sound" type="checkbox"> Sound</label>
       <button class="main" value="save">Save</button>
       <button class="quiet" value="cancel" formnovalidate>Cancel</button>
+    </form>
+  </dialog>
+
+  <dialog id="grouper" aria-labelledby="grouper-title">
+    <form id="join-form">
+      <h2 id="grouper-title">Share leaderboard</h2>
+      <div id="no-group">
+        <p>See each other’s scores on every phone in your group. Names, scores, times and dates are stored online with Google Firebase. Camera images never leave the phone.</p>
+        <button id="start-group" type="button" class="main">Start a group</button>
+        <label for="code">Or enter a code from another phone</label>
+        <input id="code" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join-group" class="main">Join group</button>
+      </div>
+      <div id="in-group">
+        <p>Enter this code on the other phone. Anyone who has it can see, add and rename scores.</p>
+        <output id="group-code"></output>
+        <button id="send-code" type="button" class="main">Send code</button>
+        <button id="leave-group" type="button" class="quiet">Leave group</button>
+      </div>
+      <p id="group-error" role="alert"></p>
+      <button id="close-group" type="button" class="quiet">Close</button>
     </form>
   </dialog>
 
