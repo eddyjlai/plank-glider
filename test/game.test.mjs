@@ -94,12 +94,27 @@ test('sagging warns first and ends the plank only if it lasts', () => {
   assert.equal(g.done, 'dropped');
 });
 
-test('flying into the bank breaks the streak', () => {
+test('a hit costs 10 points and the streak, never going below zero', () => {
   const g = newGame(LEVELS[0]);
-  g.streak = 12;
+  Object.assign(g, { streak: 12, score: 25 });
   step(g, DT, rest);
   assert.ok(step(g, DT, { ...rest, x: 1 }).includes('bump'));
-  assert.equal(g.streak, 0);
+  assert.deepEqual([g.score, g.streak, g.bumps, g.hit.loss, g.hit.streakLost], [15, 0, 1, 10, true]);
+  step(g, DT, { ...rest, x: 1 });
+  assert.equal(g.score, 15); // staying on the bank isn't charged every frame
+  for (let i = 0; i < 60; i++) step(g, DT, { ...rest, x: 1 });
+  assert.deepEqual([g.score, g.bumps, g.hit.streakLost], [5, 2, false]);
+  for (let i = 0; i < 60; i++) step(g, DT, { ...rest, x: 1 });
+  assert.deepEqual([g.score, g.bumps, g.hit.loss], [0, 3, 5]);
+});
+
+test('rocks cost the same as the bank', () => {
+  const level = LEVELS[1];
+  const rock = rocksBetween(level, 0, 60)[0];
+  const g = newGame(level);
+  Object.assign(g, { score: 100, distance: rock.d - 0.01 });
+  assert.ok(step(g, DT, { ...rest, x: rock.x / 0.88 }).includes('bump'));
+  assert.equal(g.score, 90);
 });
 
 const memory = (entries = {}) => {

@@ -74,7 +74,7 @@ button { min-height: 44px; border: 0; border-radius: 14px; background: none; cur
 #warn:empty { visibility: hidden; }
 
 #held { font-size: 19px; }
-#stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-block: 6px; }
+#stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; padding-block: 6px; }
 #stats div, #readings div { display: flex; flex-direction: column-reverse; }
 dt { font-size: 14px; color: var(--soft); }
 dd { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }

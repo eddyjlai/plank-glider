@@ -5,6 +5,7 @@ import { clamp } from './steering.js';
 export const GLIDER_R = 0.085;
 export const COIN_R = 0.06;
 export const MAX_MULTIPLIER = 5;
+export const HIT_PENALTY = 10; // points
 const ACROSS = 0.88;  // screen reach at full steering
 const FORWARD = 0.5;  // how far ahead or back the glider can move
 const LOW_AT = 1.3;   // face this much closer than at rest counts as sagging
@@ -16,7 +17,7 @@ export function newGame(level) {
   return {
     level, time: 0, distance: 0, x: 0, y: 0, bank: 0,
     score: 0, coins: 0, streak: 0, bestStreak: 0, bumps: 0,
-    taken: new Set(), lastBump: -9, low: false, lowFor: 0, lostFor: 0,
+    taken: new Set(), lastBump: -9, hit: null, low: false, lowFor: 0, lostFor: 0,
     done: null, // 'finished' | 'dropped' | 'stopped'
   };
 }
@@ -77,6 +78,9 @@ export function step(g, dt, control) {
   if ((hitWall || hitRock) && g.time - g.lastBump > BUMP_REST) {
     g.lastBump = g.time;
     g.bumps++;
+    const loss = Math.min(HIT_PENALTY, g.score); // the score never goes below zero
+    g.score -= loss;
+    g.hit = { x: g.x, d: at, loss, streakLost: multiplier(g) > 1 }; // for drawing
     g.streak = 0;
     events.push('bump');
   }

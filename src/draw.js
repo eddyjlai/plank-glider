@@ -15,6 +15,16 @@ export function draw(ctx, W, H, g, clock, horizon = 0.66) {
   const top = g.distance + base / U + 0.3;
   const bottom = g.distance - (H - base) / U - 0.3;
 
+  const hitAge = g.hit && !g.done ? g.time - g.lastBump : 9; // seconds since the last hit
+  ctx.save();
+  if (hitAge < 0.4 && !still.matches) {
+    // Shake, zoomed in slightly so the edges stay covered
+    const push = U * 0.045 * (1 - hitAge / 0.4);
+    ctx.translate(W / 2 + push * Math.sin(hitAge * 70), H / 2 + push * Math.cos(hitAge * 55));
+    ctx.scale(1.06, 1.06);
+    ctx.translate(-W / 2, -H / 2);
+  }
+
   ctx.fillStyle = c.water;
   ctx.fillRect(0, 0, W, H);
 
@@ -83,11 +93,51 @@ export function draw(ctx, W, H, g, clock, horizon = 0.66) {
     oval(ctx, x - r * turn * 0.2, y - r * 0.25, r * turn * 0.25, r * 0.3, '#fff3b0');
   }
 
+  if (hitAge < 0.7) splash(ctx, X(g.hit.x), Y(g.hit.d), U, hitAge / 0.7);
   glider(ctx, X(g.x), Y(gliderDistance(g)), U * GLIDER_R * 1.75, g, clock);
+  ctx.restore();
+  if (hitAge < 1.3) hitLabel(ctx, W, X(g.x), Y(gliderDistance(g)), U, g.hit, hitAge / 1.3);
+}
+
+function splash(ctx, x, y, U, k) {
+  ctx.globalAlpha = 1 - k;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = U * 0.03 * (1 - k * 0.6);
+  ctx.beginPath();
+  ctx.arc(x, y, U * (0.1 + 0.3 * k), 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + hash(i) * 0.5;
+    const far = U * (0.12 + (0.25 + hash(i + 20) * 0.2) * k);
+    dot(ctx, x + Math.cos(a) * far, y + Math.sin(a) * far, U * 0.032 * (1 - k * 0.5), '#fff');
+  }
+  ctx.globalAlpha = 1;
+}
+
+// What the hit cost, floating up from the glider
+function hitLabel(ctx, W, x, y, U, hit, k) {
+  const lines = [hit.loss && `\u2212${hit.loss}`, hit.streakLost && 'Streak lost'].filter(Boolean);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - k) * 3);
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#07364a';
+  ctx.fillStyle = '#fff';
+  const rise = still.matches ? 0 : k * U * 0.15;
+  lines.reverse().forEach((text, i) => {
+    const size = U * (text === 'Streak lost' ? 0.15 : 0.24);
+    ctx.font = `900 ${size}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`;
+    ctx.lineWidth = size * 0.22;
+    const half = ctx.measureText(text).width / 2 + size * 0.2;
+    const at = [Math.min(W - half, Math.max(half, x)), y - U * 0.26 - rise - i * U * 0.18];
+    ctx.strokeText(text, ...at);
+    ctx.fillText(text, ...at);
+  });
+  ctx.restore();
 }
 
 function glider(ctx, x, y, s, g, clock) {
-  const blink = g.time - g.lastBump < 0.9 && Math.floor(clock * 10) % 2 === 0;
+  const blink = !g.done && g.time - g.lastBump < 0.9 && Math.floor(clock * 10) % 2 === 0;
   const height = g.low ? 0.25 : 1; // the shadow closes in as the glider sinks
   const wing = (dx, dy, k, left, right, body) => {
     ctx.save();

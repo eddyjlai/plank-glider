@@ -203,8 +203,9 @@ function finish() {
   const held = Math.floor(game.time);
   release();
   $('result-title').textContent = game.done === 'finished' ? `${level.name} complete` : level.id === 'endless' ? `You held ${words(held)}` : 'Plank over';
-  $('held').textContent = byTouch ? 'Touch practice. This score isn’t saved.' : `${data.name} held for ${words(held)}.${place ? ` That’s number ${place} on the leaderboard.` : ''}`;
-  fill($('stats'), { Score: game.score, Coins: game.coins, 'Best streak': game.bestStreak });
+  const clean = game.done === 'finished' && !game.bumps ? ' A clean run, with no hits.' : '';
+  $('held').textContent = byTouch ? 'Touch practice. This score isn’t saved.' : `${data.name} held for ${words(held)}.${place ? ` That’s number ${place} on the leaderboard.` : ''}${clean}`;
+  fill($('stats'), { Score: game.score, Coins: game.coins, 'Best streak': game.bestStreak, Hits: game.bumps });
   show('result');
 }
 
